@@ -6,10 +6,12 @@ frontend/node_modules/
 frontend/dist/
 backend/target/
 
-# Environment files
+# Environment files (secrets)
 .env
 backend/.env
 frontend/.env
+# Allow production env (contains placeholders, not secrets)
+!frontend/.env.production
 
 # IDE
 .idea/

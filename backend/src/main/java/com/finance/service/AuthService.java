@@ -6,9 +6,11 @@ import com.finance.dto.RegisterRequest;
 import com.finance.entity.User;
 import com.finance.repository.UserRepository;
 import com.finance.security.JwtService;
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -22,6 +24,9 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
+
+    @Value("${app.production:false}")
+    private boolean isProduction;
 
     public AuthResponse register(RegisterRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
@@ -54,13 +59,15 @@ public class AuthService {
 
         String token = jwtService.generateToken(user.getEmail());
 
-        // Set JWT in HttpOnly cookie
-        Cookie cookie = new Cookie(jwtService.getCookieName(), token);
-        cookie.setHttpOnly(true);
-        cookie.setSecure(false); // Set to true in production with HTTPS
-        cookie.setPath("/");
-        cookie.setMaxAge((int) (jwtService.getJwtExpiration() / 1000));
-        response.addCookie(cookie);
+        // Set JWT in HttpOnly cookie with cross-domain support for production
+        ResponseCookie cookie = ResponseCookie.from(jwtService.getCookieName(), token)
+                .httpOnly(true)
+                .secure(isProduction)
+                .path("/")
+                .maxAge(jwtService.getJwtExpiration() / 1000)
+                .sameSite(isProduction ? "None" : "Lax")
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
 
         return AuthResponse.builder()
                 .id(user.getId())
@@ -71,12 +78,14 @@ public class AuthService {
     }
 
     public void logout(HttpServletResponse response) {
-        Cookie cookie = new Cookie(jwtService.getCookieName(), "");
-        cookie.setHttpOnly(true);
-        cookie.setSecure(false);
-        cookie.setPath("/");
-        cookie.setMaxAge(0);
-        response.addCookie(cookie);
+        ResponseCookie cookie = ResponseCookie.from(jwtService.getCookieName(), "")
+                .httpOnly(true)
+                .secure(isProduction)
+                .path("/")
+                .maxAge(0)
+                .sameSite(isProduction ? "None" : "Lax")
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }
 
     public AuthResponse getCurrentUser(String email) {
